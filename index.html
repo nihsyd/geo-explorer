@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Geo Explorer - Kakao Roadview</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
+    html, body { width: 100%; height: 100%; background: #0f172a; color: white; overflow: hidden; }
+    button { font-family: inherit; }
+
+    .screen {
+      display: none;
+      width: 100%;
+      min-height: 100vh;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      background: linear-gradient(135deg, #0f172a, #1e293b, #334155);
+    }
+    .screen.active { display: flex; }
+
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 24px;
+      padding: 42px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.32);
+      backdrop-filter: blur(14px);
+    }
+
+    .title { font-size: 2.55rem; margin-bottom: 14px; letter-spacing: -0.04em; }
+    .subtitle { color: #cbd5e1; line-height: 1.7; margin-bottom: 28px; font-size: 1rem; }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 15px 18px;
+      margin: 9px 0;
+      color: white;
+      font-weight: 800;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn.green { background: #22c55e; }
+    .btn.blue { background: #3b82f6; }
+    .btn.gray { background: #64748b; }
+
+    .areaGrid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .areaGrid .btn { margin: 0; padding: 14px 10px; }
+
+    .notice { margin-top: 16px; color: #94a3b8; font-size: 0.86rem; line-height: 1.5; }
+    #countNumber { margin-top: 12px; font-size: 5rem; line-height: 1; font-weight: 900; }
+
+    #gameScreen {
+      display: none;
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+      background: #111827;
+      overflow: hidden;
+    }
+    #gameScreen.active { display: block; }
+    #roadview { width: 100%; height: 100%; background: #020617; }
+
+    #hud {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 25;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .hudItem {
+      padding: 11px 16px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.72);
+      color: white;
+      font-weight: 900;
+      font-size: 0.95rem;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.32);
+    }
+
+    #miniMapPanel {
+      position: absolute;
+      right: 20px;
+      bottom: 20px;
+      width: 380px;
+      z-index: 20;
+      border: 3px solid white;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.42);
+      background: rgba(15,23,42,0.94);
+    }
+    #miniMapPanel.expanded { width: min(720px, calc(100vw - 40px)); }
+
+    #miniMapHeader {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 10px;
+      background: rgba(15,23,42,0.96);
+      border-bottom: 1px solid rgba(255,255,255,0.18);
+    }
+    #guessInfo { color: #cbd5e1; font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mapControls { display: flex; gap: 5px; flex-shrink: 0; }
+    .mapBtn { border: none; border-radius: 9px; padding: 7px 9px; background: #334155; color: white; font-size: 0.78rem; font-weight: 900; cursor: pointer; }
+    .mapBtn.blue { background: #3b82f6; }
+    .mapBtn.green { background: #22c55e; }
+    #miniMap { width: 100%; height: 300px; background: #e5e7eb; }
+    #miniMapPanel.expanded #miniMap { height: 460px; }
+
+    #submitBtn {
+      position: absolute;
+      right: 20px;
+      bottom: 378px;
+      z-index: 25;
+      border: none;
+      border-radius: 15px;
+      padding: 15px 26px;
+      background: #22c55e;
+      color: white;
+      font-weight: 900;
+      font-size: 1rem;
+      cursor: pointer;
+      box-shadow: 0 14px 34px rgba(0,0,0,0.35);
+    }
+    #submitBtn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    #loadingLayer {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      background: rgba(2,6,23,0.78);
+      text-align: center;
+      padding: 24px;
+    }
+    #loadingLayer.active { display: flex; }
+    .loadingBox { width: min(520px, 92vw); border-radius: 22px; padding: 34px; background: rgba(15,23,42,0.94); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+    .loadingBox h2 { margin-bottom: 10px; font-size: 1.55rem; }
+    .loadingBox p { color: #cbd5e1; line-height: 1.55; }
+    .errorText { color: #fecaca; margin-top: 12px; font-size: 0.9rem; line-height: 1.5; white-space: pre-line; }
+
+    #resultMap { width: 100%; height: 260px; border-radius: 16px; overflow: hidden; margin: 20px 0 18px; border: 2px solid rgba(255,255,255,0.22); background: #e5e7eb; }
+    .score { font-size: 2.3rem; font-weight: 900; color: #86efac; margin: 8px 0 10px; }
+    .resultText { color: #cbd5e1; line-height: 1.7; margin-bottom: 6px; white-space: pre-line; }
+    .resultStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0 4px; }
+    .resultStat { padding: 12px 8px; border-radius: 14px; background: rgba(15,23,42,0.7); border: 1px solid rgba(255,255,255,0.12); }
+    .resultStat strong { display: block; font-size: 1.08rem; margin-bottom: 4px; }
+    .resultStat span { color: #94a3b8; font-size: 0.78rem; }
+    .labelBubble { padding: 7px 10px; border-radius: 999px; color: white; font-size: 12px; font-weight: 800; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,0.24); }
+    .labelActual { background: #ef4444; }
+    .labelGuess { background: #3b82f6; }
+
+    @media (max-width: 760px) {
+      .title { font-size: 2rem; }
+      .card { padding: 30px 24px; }
+      .areaGrid { grid-template-columns: 1fr; }
+      #hud { top: 14px; left: 14px; right: 14px; }
+      .hudItem { flex: 1; text-align: center; font-size: 0.8rem; padding: 9px 8px; }
+      #miniMapPanel, #miniMapPanel.expanded { width: calc(100vw - 28px); right: 14px; bottom: 14px; }
+      #miniMap, #miniMapPanel.expanded #miniMap { height: 240px; }
+      #submitBtn { right: 14px; bottom: 318px; }
+      #guessInfo { max-width: 42vw; }
+      .resultStats { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <section id="homeScreen" class="screen active">
+    <div class="card">
+      <h1 class="title">Geo Explorer</h1>
+      <p class="subtitle">카카오 로드뷰를 보고<br />한국 지도에서 정확한 위치를 맞혀보세요.</p>
+      <button class="btn green" onclick="showModeScreen()">게임 시작</button>
+      <button class="btn gray" onclick="alert('설정은 추후 구현됩니다.')">설정</button>
+      <div class="notice">실행 주소는 http://127.0.0.1:5500 또는 http://localhost:5500 권장</div>
+    </div>
+  </section>
+
+  <section id="modeScreen" class="screen">
+    <div class="card">
+      <h1 class="title">지역 선택</h1>
+      <p class="subtitle">플레이할 스폰 지역을 선택하세요.<br />선택한 지역 안에서 5라운드가 진행됩니다.</p>
+      <div class="areaGrid">
+        <button class="btn blue" onclick="selectAreaAndStart('전국')">전국</button>
+        <button class="btn blue" onclick="selectAreaAndStart('서울')">서울</button>
+        <button class="btn blue" onclick="selectAreaAndStart('부산')">부산</button>
+        <button class="btn blue" onclick="selectAreaAndStart('수도권')">수도권</button>
+        <button class="btn blue" onclick="selectAreaAndStart('강원')">강원</button>
+        <button class="btn blue" onclick="selectAreaAndStart('충청')">충청</button>
+        <button class="btn blue" onclick="selectAreaAndStart('전라')">전라</button>
+        <button class="btn blue" onclick="selectAreaAndStart('경상')">경상</button>
+        <button class="btn blue" onclick="selectAreaAndStart('제주')">제주</button>
+      </div>
+      <button class="btn gray" onclick="showHomeScreen()">뒤로 가기</button>
+    </div>
+  </section>
+
+  <section id="countdownScreen" class="screen">
+    <div class="card">
+      <h1 class="title">라운드 시작</h1>
+      <p class="subtitle">잠시 후 라운드가 시작됩니다.</p>
+      <div id="countNumber">3</div>
+    </div>
+  </section>
+
+  <section id="gameScreen">
+    <div id="roadview"></div>
+    <div id="hud">
+      <div class="hudItem" id="roundHud">라운드 1 / 5</div>
+      <div class="hudItem" id="totalHud">누적 0점</div>
+    </div>
+    <button id="submitBtn" onclick="submitGuess()" disabled>정답 제출</button>
+    <div id="miniMapPanel">
+      <div id="miniMapHeader">
+        <div id="guessInfo">미니맵에서 위치를 선택하세요</div>
+        <div class="mapControls">
+          <button class="mapBtn" onclick="zoomMiniMap(-1)">+</button>
+          <button class="mapBtn" onclick="zoomMiniMap(1)">-</button>
+          <button class="mapBtn blue" onclick="resetMiniMapView()">초기화</button>
+          <button class="mapBtn green" id="mapSizeBtn" onclick="toggleMiniMapSize()">확대</button>
+        </div>
+      </div>
+      <div id="miniMap"></div>
+    </div>
+    <div id="loadingLayer" class="active">
+      <div class="loadingBox">
+        <h2 id="loadingTitle">로드뷰를 불러오는 중...</h2>
+        <p id="loadingMessage">한국의 랜덤 로드뷰 위치를 찾고 있습니다.</p>
+        <div id="loadingError" class="errorText"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="resultScreen" class="screen">
+    <div class="card">
+      <h1 class="title" id="resultTitle">결과 화면</h1>
+      <div id="scoreText" class="score">0 / 500</div>
+      <p id="resultText" class="resultText"></p>
+      <div class="resultStats">
+        <div class="resultStat"><strong id="roundScoreStat">0점</strong><span>이번 점수</span></div>
+        <div class="resultStat"><strong id="totalScoreStat">0점</strong><span>누적 점수</span></div>
+        <div class="resultStat"><strong id="progressStat">1 / 5</strong><span>진행도</span></div>
+      </div>
+      <div id="resultMap"></div>
+      <button class="btn green" id="nextRoundBtn" onclick="goNextRound()">다음 라운드</button>
+      <button class="btn gray" onclick="showHomeScreen()">홈으로 돌아가기</button>
+    </div>
+  </section>
+
+  <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=966cc0546b0362073cd9b3993de4f913&autoload=false"></script>
+
+  <script>
+    'use strict';
+
+    const TOTAL_ROUNDS = 5;
+    const MAX_SCORE = 500;
+    const PANO_RADII = [50, 100, 200, 500, 1000, 2000, 4000];
+    const SPAWN_RANDOM_RADIUS_KM = 5;
+    const REGION_SPAWN_CHANCE = 0.5;
+
+    const SPAWN_REGIONS = [
+      { area: '서울', name: '서울 도심권', lat: 37.5665, lng: 126.9780, radiusKm: 18 },
+      { area: '서울', name: '서울 동남권', lat: 37.4981, lng: 127.0276, radiusKm: 14 },
+      { area: '서울', name: '서울 서북권', lat: 37.5572, lng: 126.9254, radiusKm: 14 },
+      { area: '수도권', name: '인천권', lat: 37.4563, lng: 126.7052, radiusKm: 26 },
+      { area: '수도권', name: '경기 남부권', lat: 37.2636, lng: 127.0286, radiusKm: 42 },
+      { area: '수도권', name: '경기 북부권', lat: 37.7599, lng: 127.0335, radiusKm: 42 },
+      { area: '강원', name: '강원 영서권', lat: 37.3422, lng: 127.9202, radiusKm: 58 },
+      { area: '강원', name: '강원 영동권', lat: 37.7650, lng: 128.9140, radiusKm: 65 },
+      { area: '충청', name: '대전 세종권', lat: 36.4000, lng: 127.3800, radiusKm: 38 },
+      { area: '충청', name: '충남 서해안권', lat: 36.5500, lng: 126.4500, radiusKm: 62 },
+      { area: '충청', name: '충북권', lat: 36.8000, lng: 127.8500, radiusKm: 65 },
+      { area: '전라', name: '광주 전남 내륙권', lat: 35.1600, lng: 126.9200, radiusKm: 50 },
+      { area: '전라', name: '전남 해안권', lat: 34.8000, lng: 126.4200, radiusKm: 70 },
+      { area: '전라', name: '전북권', lat: 35.8242, lng: 127.1480, radiusKm: 55 },
+      { area: '부산', name: '부산권', lat: 35.1796, lng: 129.0756, radiusKm: 28 },
+      { area: '경상', name: '대구권', lat: 35.8714, lng: 128.6014, radiusKm: 35 },
+      { area: '경상', name: '울산권', lat: 35.5384, lng: 129.3114, radiusKm: 35 },
+      { area: '경상', name: '경남권', lat: 35.2300, lng: 128.6800, radiusKm: 65 },
+      { area: '경상', name: '경북권', lat: 36.2500, lng: 128.9000, radiusKm: 85 },
+      { area: '제주', name: '제주 북부권', lat: 33.5000, lng: 126.5300, radiusKm: 25 },
+      { area: '제주', name: '제주 동서부권', lat: 33.3800, lng: 126.6500, radiusKm: 50 },
+      { area: '제주', name: '서귀포권', lat: 33.2500, lng: 126.5600, radiusKm: 32 }
+    ];
+
+    const LOCATIONS = [
+      { area: '제주', name: '제주 카카오 본사 근처', lat: 33.450701, lng: 126.570667 },
+      { area: '서울', name: '서울 광화문 근처', lat: 37.575928, lng: 126.976849 },
+      { area: '서울', name: '서울 강남역 근처', lat: 37.498095, lng: 127.027610 },
+      { area: '서울', name: '서울 홍대입구 근처', lat: 37.557192, lng: 126.925381 },
+      { area: '서울', name: '서울 잠실 근처', lat: 37.513261, lng: 127.100134 },
+      { area: '부산', name: '부산 해운대 근처', lat: 35.158698, lng: 129.160384 },
+      { area: '부산', name: '부산 서면 근처', lat: 35.157722, lng: 129.059167 },
+      { area: '부산', name: '부산 광안리 근처', lat: 35.153170, lng: 129.118666 },
+      { area: '경상', name: '대구 동성로 근처', lat: 35.869294, lng: 128.595740 },
+      { area: '충청', name: '대전 시청 근처', lat: 36.350411, lng: 127.384548 },
+      { area: '전라', name: '광주 충장로 근처', lat: 35.148214, lng: 126.914164 },
+      { area: '수도권', name: '인천 송도 근처', lat: 37.394946, lng: 126.647319 },
+      { area: '전라', name: '전주 한옥마을 근처', lat: 35.815080, lng: 127.153106 },
+      { area: '강원', name: '강릉 경포대 근처', lat: 37.795568, lng: 128.896097 },
+      { area: '수도권', name: '수원 화성 근처', lat: 37.286961, lng: 127.012045 },
+      { area: '강원', name: '춘천 명동 근처', lat: 37.881315, lng: 127.729970 },
+      { area: '경상', name: '울산 태화강 국가정원 근처', lat: 35.548838, lng: 129.300111 },
+      { area: '경상', name: '창원 시청 근처', lat: 35.227931, lng: 128.681815 },
+      { area: '경상', name: '포항 영일대 근처', lat: 36.060790, lng: 129.378132 },
+      { area: '전라', name: '여수 이순신광장 근처', lat: 34.741060, lng: 127.737799 },
+      { area: '충청', name: '청주 성안길 근처', lat: 36.635621, lng: 127.489030 },
+      { area: '충청', name: '천안 터미널 근처', lat: 36.819056, lng: 127.157563 },
+      { area: '경상', name: '경주 첨성대 근처', lat: 35.834679, lng: 129.218727 },
+      { area: '전라', name: '목포 평화광장 근처', lat: 34.798650, lng: 126.431620 },
+      { area: '강원', name: '속초 중앙시장 근처', lat: 38.204275, lng: 128.591720 },
+      { area: '제주', name: '서귀포 매일올레시장 근처', lat: 33.250103, lng: 126.563817 }
+    ];
+
+    let kakaoReady = false;
+    let roadview = null;
+    let roadviewClient = null;
+    let guessMap = null;
+    let guessMarker = null;
+    let resultMap = null;
+    let resultPolyline = null;
+    let countdownTimerId = null;
+    let locationQueue = [];
+    let selectedArea = '전국';
+    let selectedLocation = null;
+    let actualLocation = null;
+    let guessedLocation = null;
+    let spawnCaptured = false;
+    let roundActive = false;
+    let currentRound = 1;
+    let totalScore = 0;
+
+    const screenIds = ['homeScreen', 'modeScreen', 'countdownScreen', 'resultScreen'];
+
+    function boot() {
+      if (!window.kakao || !window.kakao.maps) {
+        showSdkError('카카오 지도 SDK를 불러오지 못했습니다.\nAPI 키, 도메인 등록, 인터넷 연결을 확인하세요.');
+        return;
+      }
+      kakao.maps.load(function () {
+        kakaoReady = true;
+        console.log('[Kakao] maps SDK loaded');
+        showHomeScreen();
+      });
+    }
+
+    function showSdkError(message) {
+      document.getElementById('homeScreen').classList.add('active');
+      const notice = document.querySelector('#homeScreen .notice');
+      if (notice) {
+        notice.style.color = '#fecaca';
+        notice.textContent = message;
+      }
+    }
+
+    function hideAllScreens() {
+      screenIds.forEach(function (id) { document.getElementById(id).classList.remove('active'); });
+      document.getElementById('gameScreen').classList.remove('active');
+    }
+
+    function showHomeScreen() {
+      clearAllTimers();
+      roundActive = false;
+      hideAllScreens();
+      document.getElementById('homeScreen').classList.add('active');
+    }
+
+    function showModeScreen() {
+      if (!kakaoReady) {
+        alert('카카오 지도 SDK가 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.');
+        return;
+      }
+      hideAllScreens();
+      document.getElementById('modeScreen').classList.add('active');
+    }
+
+    function selectAreaAndStart(areaName) {
+      selectedArea = areaName;
+      startPreCountdown();
+    }
+
+    function startPreCountdown() {
+      clearAllTimers();
+      currentRound = 1;
+      totalScore = 0;
+      locationQueue = shuffleArray(getLocationsForArea(selectedArea));
+      startCountdownForRound();
+    }
+
+    function startCountdownForRound() {
+      clearAllTimers();
+      let count = 3;
+      document.getElementById('countNumber').textContent = String(count);
+      hideAllScreens();
+      document.getElementById('countdownScreen').classList.add('active');
+      countdownTimerId = setInterval(function () {
+        count -= 1;
+        document.getElementById('countNumber').textContent = String(count);
+        if (count <= 0) {
+          clearInterval(countdownTimerId);
+          countdownTimerId = null;
+          startRound();
+        }
+      }, 1000);
+    }
+
+    function startRound() {
+      if (!kakaoReady) {
+        alert('카카오 지도 SDK가 준비되지 않았습니다.');
+        showHomeScreen();
+        return;
+      }
+      clearAllTimers();
+      roundActive = false;
+      guessedLocation = null;
+      actualLocation = null;
+      selectedLocation = null;
+      spawnCaptured = false;
+      guessMarker = null;
+      document.getElementById('submitBtn').disabled = true;
+      document.getElementById('guessInfo').textContent = '미니맵에서 위치를 선택하세요';
+      document.getElementById('miniMapPanel').classList.remove('expanded');
+      document.getElementById('mapSizeBtn').textContent = '확대';
+      updateHud();
+      setLoading(true, '로드뷰를 불러오는 중...', selectedArea + ' 지역의 랜덤 로드뷰 위치를 찾고 있습니다.', '');
+      hideAllScreens();
+      document.getElementById('gameScreen').classList.add('active');
+      setTimeout(function () {
+        initGuessMap();
+        initRoadview();
+        tryOpenNextLocation();
+      }, 80);
+    }
+
+    function updateHud() {
+      document.getElementById('roundHud').textContent = selectedArea + ' · 라운드 ' + currentRound + ' / ' + TOTAL_ROUNDS;
+      document.getElementById('totalHud').textContent = '누적 ' + totalScore + '점';
+    }
+
+    function initGuessMap() {
+      const mapContainer = document.getElementById('miniMap');
+      mapContainer.innerHTML = '';
+      guessMap = new kakao.maps.Map(mapContainer, {
+        center: new kakao.maps.LatLng(36.45, 127.85),
+        level: 13
+      });
+      kakao.maps.event.addListener(guessMap, 'click', function (mouseEvent) {
+        if (!roundActive) return;
+        const latlng = mouseEvent.latLng;
+        guessedLocation = { lat: latlng.getLat(), lng: latlng.getLng() };
+        if (guessMarker) guessMarker.setMap(null);
+        guessMarker = new kakao.maps.Marker({ map: guessMap, position: latlng });
+        document.getElementById('submitBtn').disabled = false;
+        document.getElementById('guessInfo').textContent = '선택 좌표: ' + guessedLocation.lat.toFixed(5) + ', ' + guessedLocation.lng.toFixed(5);
+      });
+      setTimeout(function () {
+        guessMap.relayout();
+        resetMiniMapView();
+      }, 120);
+    }
+
+    function zoomMiniMap(delta) {
+      if (!guessMap) return;
+      const nextLevel = Math.max(1, Math.min(14, guessMap.getLevel() + delta));
+      guessMap.setLevel(nextLevel);
+    }
+
+    function resetMiniMapView() {
+      if (!guessMap) return;
+      guessMap.relayout();
+      guessMap.setCenter(new kakao.maps.LatLng(36.45, 127.85));
+      guessMap.setLevel(13);
+    }
+
+    function toggleMiniMapSize() {
+      const panel = document.getElementById('miniMapPanel');
+      panel.classList.toggle('expanded');
+      document.getElementById('mapSizeBtn').textContent = panel.classList.contains('expanded') ? '축소' : '확대';
+      setTimeout(function () {
+        if (!guessMap) return;
+        guessMap.relayout();
+        if (guessedLocation) guessMap.setCenter(new kakao.maps.LatLng(guessedLocation.lat, guessedLocation.lng));
+        else resetMiniMapView();
+      }, 150);
+    }
+
+    function initRoadview() {
+      const roadviewContainer = document.getElementById('roadview');
+      roadviewContainer.innerHTML = '';
+      roadview = new kakao.maps.Roadview(roadviewContainer, { pan: 0, tilt: 0, zoom: 0 });
+      roadviewClient = new kakao.maps.RoadviewClient();
+      kakao.maps.event.addListener(roadview, 'init', function () { captureInitialSpawnOnce(); });
+      kakao.maps.event.addListener(roadview, 'position_changed', function () { captureInitialSpawnOnce(); });
+      setTimeout(function () { roadview.relayout(); }, 120);
+    }
+
+    function captureInitialSpawnOnce() {
+      if (spawnCaptured || !roadview) return;
+      const position = roadview.getPosition();
+      if (!position) return;
+      actualLocation = { lat: position.getLat(), lng: position.getLng() };
+      spawnCaptured = true;
+    }
+
+    function tryOpenNextLocation() {
+      selectedLocation = createSpawnCandidate();
+      tryRoadviewRadius(selectedLocation, 0);
+    }
+
+    function createSpawnCandidate() {
+      const areaRegions = getRegionsForArea(selectedArea);
+      const shouldUseRegion = Math.random() < REGION_SPAWN_CHANCE;
+      if (shouldUseRegion && areaRegions.length > 0) {
+        const region = areaRegions[Math.floor(Math.random() * areaRegions.length)];
+        const randomPoint = getRandomPointAround(region.lat, region.lng, region.radiusKm);
+        return { name: region.name + ' 랜덤 스폰', lat: randomPoint.lat, lng: randomPoint.lng };
+      }
+      if (locationQueue.length === 0) locationQueue = shuffleArray(getLocationsForArea(selectedArea));
+      const baseLocation = locationQueue.shift();
+      const randomPoint = getRandomPointAround(baseLocation.lat, baseLocation.lng, SPAWN_RANDOM_RADIUS_KM);
+      return { name: baseLocation.name, lat: randomPoint.lat, lng: randomPoint.lng };
+    }
+
+    function getLocationsForArea(areaName) {
+      if (areaName === '전국') return LOCATIONS.slice();
+      if (areaName === '경상') return LOCATIONS.filter(function (item) { return item.area === '경상' || item.area === '부산'; });
+      if (areaName === '수도권') return LOCATIONS.filter(function (item) { return item.area === '수도권' || item.area === '서울'; });
+      const filtered = LOCATIONS.filter(function (item) { return item.area === areaName; });
+      return filtered.length > 0 ? filtered : LOCATIONS.slice();
+    }
+
+    function getRegionsForArea(areaName) {
+      if (areaName === '전국') return SPAWN_REGIONS.slice();
+      if (areaName === '경상') return SPAWN_REGIONS.filter(function (item) { return item.area === '경상' || item.area === '부산'; });
+      if (areaName === '수도권') return SPAWN_REGIONS.filter(function (item) { return item.area === '수도권' || item.area === '서울'; });
+      return SPAWN_REGIONS.filter(function (item) { return item.area === areaName; });
+    }
+
+    function getRandomPointAround(lat, lng, radiusKm) {
+      const earthRadiusKm = 6371;
+      const distance = radiusKm * Math.sqrt(Math.random());
+      const bearing = Math.random() * 2 * Math.PI;
+      const latRad = toRad(lat);
+      const lngRad = toRad(lng);
+      const angularDistance = distance / earthRadiusKm;
+      const newLatRad = Math.asin(Math.sin(latRad) * Math.cos(angularDistance) + Math.cos(latRad) * Math.sin(angularDistance) * Math.cos(bearing));
+      const newLngRad = lngRad + Math.atan2(Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(latRad), Math.cos(angularDistance) - Math.sin(latRad) * Math.sin(newLatRad));
+      return { lat: newLatRad * 180 / Math.PI, lng: newLngRad * 180 / Math.PI };
+    }
+
+    function tryRoadviewRadius(location, radiusIndex) {
+      if (radiusIndex >= PANO_RADII.length) {
+        console.warn('[Roadview] no pano near', location.name);
+        tryOpenNextLocation();
+        return;
+      }
+      const radius = PANO_RADII[radiusIndex];
+      const position = new kakao.maps.LatLng(location.lat, location.lng);
+      setLoading(true, '로드뷰를 불러오는 중...', location.name + ' 주변 로드뷰를 찾는 중입니다. 반경 ' + radius + 'm', '');
+      roadviewClient.getNearestPanoId(position, radius, function (panoId) {
+        if (!panoId) {
+          tryRoadviewRadius(location, radiusIndex + 1);
+          return;
+        }
+        actualLocation = { lat: location.lat, lng: location.lng };
+        spawnCaptured = false;
+        roadview.setPanoId(panoId, position);
+        setTimeout(function () {
+          captureInitialSpawnOnce();
+          if (!actualLocation) actualLocation = { lat: location.lat, lng: location.lng };
+          try { roadview.relayout(); guessMap.relayout(); } catch (error) { console.warn('[relayout warning]', error); }
+          setLoading(false);
+          roundActive = true;
+          document.getElementById('submitBtn').disabled = true;
+        }, 600);
+      });
+    }
+
+    function submitGuess() {
+      if (!roundActive) return;
+      if (!guessedLocation) {
+        alert('먼저 오른쪽 아래 지도에서 위치를 클릭하세요.');
+        return;
+      }
+      roundActive = false;
+      document.getElementById('submitBtn').disabled = true;
+      if (!actualLocation) actualLocation = selectedLocation ? { lat: selectedLocation.lat, lng: selectedLocation.lng } : { lat: 36.45, lng: 127.85 };
+      const distanceKm = calculateDistanceKm(actualLocation.lat, actualLocation.lng, guessedLocation.lat, guessedLocation.lng);
+      const score = Math.max(0, MAX_SCORE - Math.floor(distanceKm));
+      totalScore += score;
+      showResult(distanceKm, score);
+    }
+
+    function showResult(distanceKm, score) {
+      hideAllScreens();
+      document.getElementById('resultScreen').classList.add('active');
+      const isFinalRound = currentRound >= TOTAL_ROUNDS;
+      document.getElementById('resultTitle').textContent = isFinalRound ? '최종 결과' : '라운드 결과';
+      document.getElementById('scoreText').textContent = score + ' / 500';
+      document.getElementById('resultText').textContent =
+        '실제 위치와의 거리: ' + Math.round(distanceKm) + 'km\n' +
+        '점수 계산: 500점 - ' + Math.floor(distanceKm) + '점\n' +
+        '누적 점수: ' + totalScore + ' / ' + (TOTAL_ROUNDS * MAX_SCORE) + '점';
+      document.getElementById('roundScoreStat').textContent = score + '점';
+      document.getElementById('totalScoreStat').textContent = totalScore + '점';
+      document.getElementById('progressStat').textContent = currentRound + ' / ' + TOTAL_ROUNDS;
+      document.getElementById('nextRoundBtn').textContent = isFinalRound ? '새 게임 시작' : '다음 라운드';
+      setTimeout(function () { renderResultMap(); }, 100);
+    }
+
+    function goNextRound() {
+      if (currentRound >= TOTAL_ROUNDS) {
+        startPreCountdown();
+        return;
+      }
+      currentRound += 1;
+      startCountdownForRound();
+    }
+
+    function renderResultMap() {
+      const container = document.getElementById('resultMap');
+      container.innerHTML = '';
+      const actualLatLng = new kakao.maps.LatLng(actualLocation.lat, actualLocation.lng);
+      resultMap = new kakao.maps.Map(container, { center: actualLatLng, level: 8 });
+      new kakao.maps.Marker({ map: resultMap, position: actualLatLng });
+      new kakao.maps.CustomOverlay({ map: resultMap, position: actualLatLng, yAnchor: 2.2, content: '<div class="labelBubble labelActual">실제 위치</div>' });
+      if (guessedLocation) {
+        const guessLatLng = new kakao.maps.LatLng(guessedLocation.lat, guessedLocation.lng);
+        new kakao.maps.Marker({ map: resultMap, position: guessLatLng });
+        new kakao.maps.CustomOverlay({ map: resultMap, position: guessLatLng, yAnchor: 2.2, content: '<div class="labelBubble labelGuess">내 추측</div>' });
+        resultPolyline = new kakao.maps.Polyline({ map: resultMap, path: [actualLatLng, guessLatLng], strokeWeight: 4, strokeColor: '#22c55e', strokeOpacity: 0.9, strokeStyle: 'solid' });
+        const bounds = new kakao.maps.LatLngBounds();
+        bounds.extend(actualLatLng);
+        bounds.extend(guessLatLng);
+        resultMap.setBounds(bounds);
+      }
+      setTimeout(function () { resultMap.relayout(); }, 120);
+    }
+
+    function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+      const earthRadiusKm = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return earthRadiusKm * c;
+    }
+
+    function toRad(degrees) { return degrees * Math.PI / 180; }
+
+    function setLoading(active, title, message, error) {
+      const layer = document.getElementById('loadingLayer');
+      if (active) {
+        layer.classList.add('active');
+        if (title !== undefined) document.getElementById('loadingTitle').textContent = title;
+        if (message !== undefined) document.getElementById('loadingMessage').textContent = message;
+        if (error !== undefined) document.getElementById('loadingError').textContent = error;
+      } else {
+        layer.classList.remove('active');
+      }
+    }
+
+    function clearAllTimers() {
+      if (countdownTimerId) {
+        clearInterval(countdownTimerId);
+        countdownTimerId = null;
+      }
+    }
+
+    function shuffleArray(array) {
+      for (let i = array.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const temp = array[i];
+        array[i] = array[j];
+        array[j] = temp;
+      }
+      return array;
+    }
+
+    window.addEventListener('resize', function () {
+      try { if (guessMap) guessMap.relayout(); } catch (error) {}
+      try { if (resultMap) resultMap.relayout(); } catch (error) {}
+      try { if (roadview) roadview.relayout(); } catch (error) {}
+    });
+
+    window.addEventListener('error', function (event) {
+      console.error('[Global Error]', event.message);
+    });
+
+    boot();
+  </script>
+</body>
+</html>
